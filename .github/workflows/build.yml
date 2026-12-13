@@ -1,0 +1,83 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.8", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v
+      - run: python -m alpersec --surum
+
+  windows-exe:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --console --name AlperSec --icon NONE AlperSec.py
+      - run: dist\AlperSec.exe --surum
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlperSec-windows
+          path: dist/AlperSec.exe
+
+  linux-bin:
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --name alpersec-linux AlperSec.py
+      - run: ./dist/alpersec-linux --surum
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlperSec-linux
+          path: dist/alpersec-linux
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows-exe, linux-bin]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - run: ls -R out
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: AlperSec ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ## ⚡ AlperSec ${{ github.ref_name }}
+            | Sistem | Nasıl |
+            |---|---|
+            | 🪟 Windows | `AlperSec.exe` indir, çift tıkla |
+            | 🐉 Kali / Linux | `alpersec-linux` indir → `chmod +x alpersec-linux && ./alpersec-linux` ya da `git clone` + `./install.sh` |
+            | 📱 Termux | `pkg install git python && git clone https://github.com/YasuoBey32/AlperSec && cd AlperSec && bash install.sh` |
+          files: |
+            out/AlperSec-windows/AlperSec.exe
+            out/AlperSec-linux/alpersec-linux

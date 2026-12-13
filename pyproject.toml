@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alpersec"
+dynamic = ["version"]
+description = "Kali, Termux, Linux ve Windows için yapay zekalı hepsi bir arada güvenlik aracı"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Yusuf Alper"}]
+requires-python = ">=3.8"
+dependencies = []
+keywords = ["security", "hacking", "kali", "termux", "pentest", "ctf", "ai", "gemini", "turkce"]
+
+[project.scripts]
+alpersec = "alpersec.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/YasuoBey32/AlperSec"
+
+[tool.setuptools.dynamic]
+version = {attr = "alpersec.__version__"}
+
+[tool.setuptools]
+packages = ["alpersec"]
