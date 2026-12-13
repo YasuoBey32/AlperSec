@@ -5,6 +5,7 @@ Hepsi pasiftir: siteye normal bir ziyaretçi gibi tek istek atar ya da halka aç
 """
 
 import json
+import re
 import socket
 import ssl
 import urllib.parse
@@ -99,3 +100,86 @@ def ip_bilgi(ip: str = "") -> dict:
     """Bir IP'nin (boşsa senin genel IP'nin) ülke/şehir/operatör bilgisi."""
     with urllib.request.urlopen(f"https://ipinfo.io/{ip}/json".replace("//json", "/json"), timeout=10) as y:
         return json.loads(y.read().decode())
+
+
+# ---------------------------------------------------------------- DNS kayıtları, mail sahteciliği, whois
+DNS_TURLERI = {"A": 1, "AAAA": 28, "CNAME": 5, "MX": 15, "NS": 2, "TXT": 16, "CAA": 257, "SOA": 6}
+
+
+def dns_kayit(alan: str, tur: str = "A") -> list:
+    """DNS-over-HTTPS (Google) ile her türlü kayıt; dig gerekmez."""
+    url = f"https://dns.google/resolve?name={urllib.parse.quote(alan)}&type={tur}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=10) as y:
+        veri = json.loads(y.read().decode())
+    return [c["data"].strip('"') for c in veri.get("Answer", []) if c.get("type") == DNS_TURLERI.get(tur, c.get("type"))]
+
+
+def tum_dns(alan: str) -> dict:
+    alan = urllib.parse.urlparse(_url(alan)).hostname
+    out = {}
+    for t in ("A", "AAAA", "MX", "NS", "TXT", "CAA"):
+        try:
+            r = dns_kayit(alan, t)
+            if r:
+                out[t] = r
+        except Exception:
+            pass
+    return out
+
+
+def mail_guvenlik(alan: str) -> dict:
+    """SPF, DMARC ve DKIM: biri bu alan adı adına sahte mail atabilir mi?"""
+    alan = urllib.parse.urlparse(_url(alan)).hostname
+    alan = alan[4:] if alan.startswith("www.") else alan
+    bulgular = []
+    txt = dns_kayit(alan, "TXT")
+    spf = [t.replace('" "', "") for t in txt if t.lower().startswith("v=spf1")]
+    if not spf:
+        bulgular.append(("YÜKSEK", "SPF kaydı yok: herkes bu alan adı adına mail gönderebilir"))
+    else:
+        s = spf[0]
+        if "+all" in s:
+            bulgular.append(("KRİTİK", "SPF '+all': tüm dünyaya izin veriyor"))
+        elif "?all" in s or "all" not in s:
+            bulgular.append(("ORTA", "SPF zayıf (?all ya da all yok)"))
+        elif "~all" in s:
+            bulgular.append(("DÜŞÜK", "SPF '~all' (softfail): sahte mailler spam'e düşer ama reddedilmez"))
+        else:
+            bulgular.append(("İYİ", "SPF sıkı (-all)"))
+    dmarc = [t for t in dns_kayit(f"_dmarc.{alan}", "TXT") if t.lower().startswith("v=dmarc1")]
+    if not dmarc:
+        bulgular.append(("YÜKSEK", "DMARC kaydı yok: sahte mailler engellenmiyor"))
+    else:
+        d = dmarc[0].lower().replace(" ", "")
+        m = re.search(r"(?:^|;)p=(\w+)", d)
+        politika = m.group(1) if m else "none"
+        if politika == "none":
+            bulgular.append(("ORTA", "DMARC p=none: sadece izliyor, engellemiyor"))
+        else:
+            bulgular.append(("İYİ", f"DMARC aktif ({politika})"))
+    dkim = [s for s in ("google", "default", "selector1", "selector2", "k1", "s1", "mail", "dkim")
+            if dns_kayit(f"{s}._domainkey.{alan}", "TXT")]
+    bulgular.append(("İYİ", f"DKIM bulundu ({', '.join(dkim)})") if dkim else
+                    ("BİLGİ", "Yaygın DKIM seçicileri bulunamadı (farklı adla olabilir)"))
+    return {"alan": alan, "spf": spf, "dmarc": dmarc, "bulgular": bulgular,
+            "mx": dns_kayit(alan, "MX")}
+
+
+def whois(alan: str) -> dict:
+    """RDAP (yeni nesil whois) ile alan adı kayıt bilgisi."""
+    alan = urllib.parse.urlparse(_url(alan)).hostname
+    alan = alan[4:] if alan.startswith("www.") else alan
+    with urllib.request.urlopen(urllib.request.Request(f"https://rdap.org/domain/{alan}", headers=UA), timeout=15) as y:
+        v = json.loads(y.read().decode())
+    olaylar = {o.get("eventAction"): o.get("eventDate", "")[:10] for o in v.get("events", [])}
+    kayitci = ""
+    for e in v.get("entities", []):
+        if "registrar" in e.get("roles", []):
+            for alanv in (e.get("vcardArray") or [None, []])[1]:
+                if alanv[0] == "fn":
+                    kayitci = alanv[3]
+    return {"alan": v.get("ldhName", alan).lower(), "kayitci": kayitci,
+            "olusturma": olaylar.get("registration", ""), "bitis": olaylar.get("expiration", ""),
+            "guncelleme": olaylar.get("last changed", ""),
+            "ns": [n.get("ldhName", "").lower() for n in v.get("nameservers", [])],
+            "durum": v.get("status", [])}

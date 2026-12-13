@@ -250,3 +250,78 @@ def dinleyen_portlar():
     for port, adr, prog in out:
         tek.setdefault(port, (port, adr, prog))
     return sorted(tek.values())
+
+
+def baglantilar():
+    """Bu cihazdan dışarıya kurulu bağlantılar: [(program, uzak_ip, uzak_port, yerel_port)].
+    Casus yazılım/şüpheli program hangi sunucuyla konuşuyor görmek için."""
+    out = []
+    if ortam.windows():
+        metin = ortam.calistir("Get-NetTCPConnection -State Established | Select-Object RemoteAddress,RemotePort,LocalPort,"
+                               "@{n='P';e={(Get-Process -Id $_.OwningProcess -EA 0).Name}} | ConvertTo-Csv -NoTypeInformation")
+        for satir in metin.splitlines()[1:]:
+            p = [x.strip('"') for x in satir.split('","')]
+            if len(p) >= 4 and p[1].isdigit():
+                out.append((p[3], p[0], int(p[1]), int(p[2]) if p[2].isdigit() else 0))
+    elif ortam.var("ss"):
+        for satir in ortam.calistir(["ss", "-tnpH", "state", "established"]).splitlines():
+            p = satir.split()
+            if len(p) >= 4:
+                yerel, uzak = p[2], p[3]
+                prog = re.search(r'"([^"]+)"', satir)
+                uip, _, upt = uzak.rpartition(":")
+                _, _, ypt = yerel.rpartition(":")
+                if upt.isdigit():
+                    out.append((prog.group(1) if prog else "?", uip.strip("[]"), int(upt), int(ypt) if ypt.isdigit() else 0))
+    else:
+        try:
+            with open("/proc/net/tcp", encoding="utf-8") as f:
+                for satir in f.readlines()[1:]:
+                    p = satir.split()
+                    if p[3] == "01":
+                        yip, ypt = p[1].split(":")
+                        uip, upt = p[2].split(":")
+                        out.append(("?", socket.inet_ntoa(bytes.fromhex(uip)[::-1]), int(upt, 16), int(ypt, 16)))
+        except OSError:
+            pass
+    return sorted({(p, i, pt, 0) for p, i, pt, _ in out if i not in ("127.0.0.1", "::1", "0.0.0.0")})
+
+
+def wifi_tara():
+    """Çevredeki Wi-Fi ağları: [(ssid, sinyal, güvenlik)]."""
+    out = []
+    if ortam.windows():
+        metin = ortam.calistir(["netsh", "wlan", "show", "networks", "mode=bssid"])
+        for blok in re.split(r"\n(?=SSID \d+)", metin):
+            ssid = re.search(r"SSID \d+\s*:\s*(.*)", blok)
+            kim = re.search(r"(?:Authentication|Kimlik doğrulama)\s*:\s*(.+)", blok)
+            sin = re.search(r"(?:Signal|Sinyal)\s*:\s*(\d+)%", blok)
+            if ssid:
+                out.append((ssid.group(1).strip() or "(gizli)", int(sin.group(1)) if sin else 0,
+                            kim.group(1).strip() if kim else "?"))
+    elif ortam.var("nmcli"):
+        for satir in ortam.calistir(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list"]).splitlines():
+            p = re.split(r"(?<!\\):", satir)
+            if len(p) >= 3:
+                out.append((p[0].replace("\\:", ":") or "(gizli)", int(p[1]) if p[1].isdigit() else 0, p[2] or "AÇIK"))
+    elif ortam.var("termux-wifi-scaninfo"):
+        import json as _j
+        try:
+            for a in _j.loads(ortam.calistir(["termux-wifi-scaninfo"])):
+                guv = a.get("capabilities", "")
+                out.append((a.get("ssid") or "(gizli)", min(100, max(0, 2 * (a.get("rssi", -100) + 100))),
+                            "WPA3" if "SAE" in guv else "WPA2" if "WPA2" in guv else "WPA" if "WPA" in guv
+                            else "WEP" if "WEP" in guv else "AÇIK"))
+        except ValueError:
+            pass
+    return sorted(set(out), key=lambda x: -x[1])
+
+
+def alt_ag(cidr: str) -> dict:
+    """Subnet hesaplayıcı."""
+    n = ipaddress.ip_network(cidr, strict=False)
+    hostlar = n.num_addresses - (2 if n.version == 4 and n.prefixlen < 31 else 0)
+    return {"ag": str(n.network_address), "maske": str(n.netmask), "onek": f"/{n.prefixlen}",
+            "yayin": str(n.broadcast_address) if n.version == 4 else "-",
+            "ilk": str(next(n.hosts(), n.network_address)), "son": str(list(n.hosts())[-1]) if hostlar < 70000 and hostlar > 0 else "-",
+            "host_sayisi": hostlar, "joker": str(n.hostmask), "ozel": n.is_private}

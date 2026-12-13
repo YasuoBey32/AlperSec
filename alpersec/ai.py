@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-from . import ag, ayarlar, denetim, ortam, sifre, web
+from . import ag, ayarlar, denetim, exif, kodla, link, ortam, sifre, web
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
@@ -55,6 +55,14 @@ ARACLAR = {
     "hash_tani": ({"hash": _s()}, ["hash"], "Bir hash'in türünü tahmin eder."),
     "komut_calistir": ({"komut": _s(aciklama="terminal komutu")}, ["komut"],
                        "Terminalde komut çalıştırır ve çıktıyı döndürür (Linux'ta bash, Windows'ta PowerShell)."),
+    "kod_coz": ({"metin": _s()}, ["metin"], "CTF: base64/hex/rot13/mors gibi kodlamaları katman katman otomatik çözer."),
+    "jwt_coz": ({"token": _s()}, ["token"], "JWT tokeni çözer ve zayıflıklarını söyler."),
+    "link_analiz": ({"url": _s()}, ["url"], "Bir linkin oltalama (phishing) riskini analiz eder."),
+    "foto_exif": ({"dosya": _s(aciklama="jpg dosya yolu")}, ["dosya"], "Fotoğraftaki EXIF/GPS konum bilgisini okur."),
+    "mail_guvenlik": ({"alan": _s()}, ["alan"], "Alan adının SPF/DMARC/DKIM ile mail sahteciliğine karşı korunup korunmadığı."),
+    "whois": ({"alan": _s()}, ["alan"], "Alan adı kayıt bilgisi (kayıt tarihi, kayıtçı, bitiş)."),
+    "baglantilar": ({}, [], "Bu cihazdan dışarıya kurulu bağlantılar ve hangi programın yaptığı."),
+    "wifi_tara": ({}, [], "Çevredeki Wi-Fi ağları ve güvenlik türleri."),
     "sistem_bilgisi": ({}, [], "İşletim sistemi, yerel IP, ağ geçidi, kurulu güvenlik araçları."),
 }
 
@@ -195,6 +203,22 @@ class AI:
             if not self.onay(f"Şu komut çalıştırılsın mı?\n  {k}"):
                 return "Kullanıcı komutu reddetti."
             return ortam.calistir(k, 120)[:12000]
+        if ad == "kod_coz":
+            return [{"adimlar": y, "sonuc": r} for y, r in kodla.otomatik(a["metin"])] or "Otomatik çözülemedi."
+        if ad == "jwt_coz":
+            return kodla.jwt_coz(a["token"])
+        if ad == "link_analiz":
+            return link.analiz(a["url"])
+        if ad == "foto_exif":
+            return exif.oku(a["dosya"]) or "Meta veri yok."
+        if ad == "mail_guvenlik":
+            return web.mail_guvenlik(a["alan"])
+        if ad == "whois":
+            return web.whois(a["alan"])
+        if ad == "baglantilar":
+            return [{"program": p, "uzak": f"{i}:{pt}"} for p, i, pt, _ in ag.baglantilar()]
+        if ad == "wifi_tara":
+            return [{"ssid": s, "sinyal": g, "guvenlik": v} for s, g, v in ag.wifi_tara()]
         if ad == "sistem_bilgisi":
             return {"sistem": ortam.ad(), "yonetici": ortam.yonetici(), "yerel_ip": ag.yerel_ip(),
                     "ag_gecidi": ag.ag_gecidi(), "araclar": [x for x in ARACLAR_LISTESI if ortam.var(x)]}

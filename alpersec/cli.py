@@ -6,7 +6,7 @@ import sys
 import textwrap
 import time
 
-from . import __version__, ag, akademi, ayarlar, denetim, ortam, rapor, sifre, web
+from . import __version__, ag, akademi, ayarlar, denetim, dizin, exif, kodla, link, nobet, ortam, rapor, sifre, web
 from .renk import (banner, bilgi, bulgu, camgobegi, gri, hata, kalin, kirmizi, mor, sari, tamam,
                    uyari, yesil)
 
@@ -143,6 +143,151 @@ def k_ip(a):
         hata(str(e))
 
 
+def k_coz(a):
+    metin = " ".join(a.metin) if a.metin else input("  Metin: ").strip()
+    if a.sezar:
+        for k, s, _ in kodla.sezar_kaba(metin)[:8]:
+            print(f"  ROT{k:<3} {s}")
+        return
+    if a.xor:
+        for k, s, _ in kodla.xor_kaba(metin):
+            print(f"  0x{k:02x}  {s!r}")
+        return
+    if a.tur:
+        try:
+            print(f"  {kodla.kodla(a.tur, metin) if a.kodla else kodla.coz(a.tur, metin)}")
+        except Exception as e:
+            hata(f"Çözülemedi: {e}")
+        return
+    sonuc = kodla.otomatik(metin)
+    if not sonuc:
+        uyari("Otomatik çözülemedi. Dene: --sezar, --xor ya da -t <tür>  (" + ", ".join(kodla.KODLAMALAR) + ")")
+    for yol, s in sonuc:
+        isaret = yesil(" 🚩") if kodla.bayrak_mi(s) else ""
+        print(f"  {gri(' → '.join(yol))}{isaret}\n    {kalin(s)}")
+
+
+def k_jwt(a):
+    try:
+        r = kodla.jwt_coz(a.token)
+    except Exception as e:
+        return hata(str(e))
+    import json as _j
+    print(camgobegi("  Başlık:") + " " + _j.dumps(r["baslik"], ensure_ascii=False))
+    print(camgobegi("  Yük:") + "\n" + textwrap.indent(_j.dumps(r["yuk"], ensure_ascii=False, indent=2), "    "))
+    for u in r["uyarilar"]:
+        (hata if u.startswith("KRİTİK") else bilgi)(u)
+
+
+def k_link(a):
+    r = link.analiz(a.url, takip=not a.tiklama)
+    renk = kirmizi if r["risk"] >= 50 else sari if r["risk"] >= 25 else yesil
+    print(f"\n  {renk(kalin(r['karar']))}  risk {renk(str(r['risk']))}/100  ·  {r['alan']}")
+    for p, n in r["nedenler"]:
+        print(f"   {sari('+' + str(p)):<14} {n}")
+    if r["son_adres"] != r["url"]:
+        print(gri(f"   Gerçek hedef: {r['son_adres']}"))
+    if not r["nedenler"]:
+        tamam("Bilinen oltalama işareti yok. Yine de şifreni sadece resmi uygulamadan gir.")
+
+
+def k_foto(a):
+    try:
+        bilgi_ = exif.oku(a.dosya)
+    except Exception as e:
+        return hata(str(e))
+    if not bilgi_:
+        tamam("Fotoğrafta meta veri yok, paylaşmak güvenli.")
+    for k, v in bilgi_.items():
+        print(f"  {k:<14} {kirmizi(str(v)) if k in ('GPS', 'Harita') else v}")
+    if "GPS" in bilgi_:
+        uyari(kirmizi("Bu fotoğraf çekildiği yerin KONUMUNU içeriyor!"))
+    if a.temizle or ("GPS" in bilgi_ and input(sari("  Temiz kopya oluşturulsun mu? [E/h] ")).strip().lower() in ("", "e", "evet")):
+        tamam(f"Temiz kopya: {exif.temizle(a.dosya)}")
+
+
+def k_dns(a):
+    for tur, kayitlar in web.tum_dns(a.alan).items():
+        for k in kayitlar:
+            print(f"  {camgobegi(tur):<16} {k}")
+
+
+def k_mail(a):
+    r = web.mail_guvenlik(a.alan)
+    bilgi(f"{r['alan']} adına sahte mail atılabilir mi?")
+    for sev, m in r["bulgular"]:
+        bulgu(sev, m)
+    for k in r["spf"]:
+        print(gri(f"   SPF:   {k}"))
+    for k in r["dmarc"]:
+        print(gri(f"   DMARC: {k}"))
+
+
+def k_whois(a):
+    try:
+        r = web.whois(a.alan)
+    except Exception as e:
+        return hata(f"Whois alınamadı: {e}")
+    for k, v in r.items():
+        print(f"  {k:<12} {', '.join(v) if isinstance(v, list) else v}")
+
+
+def k_baglanti(a):
+    liste = ag.baglantilar()
+    if not liste:
+        return tamam("Dışarıya açık bağlantı yok (ya da görmek için yönetici/root gerekiyor).")
+    print(f"  {kalin('PROGRAM'):<30}{kalin('UZAK ADRES'):<36}{kalin('İSİM')}")
+    for prog, ip, port, _ in sorted(liste):
+        isim = ag.isim_bul(ip) if a.isim else ""
+        print(f"  {prog[:22]:<22}{ip + ':' + str(port):<28}{gri(isim)}")
+    tamam(f"{len(liste)} bağlantı. Tanımadığın bir program varsa: alpersec ip <uzak-ip>")
+
+
+def k_wifi(a):
+    liste = ag.wifi_tara()
+    if not liste:
+        return uyari("Wi-Fi taranamadı (Termux'ta: pkg install termux-api + Termux:API uygulaması).")
+    for ssid, sinyal, guv in liste:
+        renk = kirmizi if any(x in guv.upper() for x in ("AÇIK", "OPEN", "WEP")) else yesil
+        print(f"  {ssid[:28]:<30}{'▮' * (sinyal // 20):<6}{sinyal:>3}%  {renk(guv)}")
+
+
+def k_subnet(a):
+    for k, v in ag.alt_ag(a.cidr).items():
+        print(f"  {k:<12} {v}")
+
+
+def k_nobet(a):
+    if a.kaydet:
+        n = nobet.parmak_izi_al(a.klasor)
+        return tamam(f"{n} dosyanın parmak izi alındı. Sonra kontrol: alpersec nobet {a.klasor}")
+    try:
+        r = nobet.karsilastir(a.klasor)
+    except FileNotFoundError as e:
+        return hata(str(e))
+    bilgi(f"{r['tarih']} tarihinden beri:")
+    for f in r["eklenen"]:
+        print(f"  {yesil('+ EKLENDİ ')} {f}")
+    for f in r["silinen"]:
+        print(f"  {kirmizi('- SİLİNDİ  ')} {f}")
+    for f in r["degisen"]:
+        print(f"  {sari('~ DEĞİŞTİ ')} {f}")
+    if not any((r["eklenen"], r["silinen"], r["degisen"])):
+        tamam("Hiçbir şey değişmemiş.")
+
+
+def k_dizin(a):
+    host = a.site.split("://")[-1].split("/")[0]
+    if not ag.ozel_mi(host) and not a.izinli:
+        hata(f"{host} yerel ağında değil. Dizin taraması AKTİF bir taramadır.")
+        return print(gri("  Kendi siten / bug bounty kapsamı / izinli pentest ise: --izinli ekle"))
+    bilgi(f"{a.site} üzerinde {len(dizin.LISTE)} yol deneniyor...")
+    for yol, durum, boy in dizin.tara(a.site, izinli=a.izinli):
+        renk = yesil if durum == 200 else sari if durum in (401, 403) else camgobegi
+        not_ = dizin.HASSAS.get(yol, "") if durum == 200 else ""
+        print(f"  {renk(str(durum))}  /{yol:<28}{gri(f'{boy} B')}  {kirmizi(not_)}")
+
+
 def k_ai(a):
     from .ai import AI
     ayar = ayarlar.yukle()
@@ -275,6 +420,18 @@ MENU = [
     ("🌐 Web sitesi güvenlik notu", lambda: k_web(_ns(site=input("  Site: ").strip()))),
     ("🕵  Alt alan adı bul (OSINT)", lambda: k_altalan(_ns(alan=input("  Alan adı: ").strip()))),
     ("#️⃣  Hash tanı / hesapla", lambda: k_hash(_ns(deger=input("  Hash ya da metin: ").strip()))),
+    ("🧩 CTF çözücü (base64, hex, rot, mors... otomatik)", lambda: k_coz(_ns(metin=None, sezar=False, xor=False, tur=None, kodla=False))),
+    ("🎫 JWT çöz", lambda: k_jwt(_ns(token=input("  JWT: ").strip()))),
+    ("🎣 Link oltalama mı?", lambda: k_link(_ns(url=input("  Link: ").strip(), tiklama=False))),
+    ("📸 Fotoğrafta konum var mı? (EXIF)", lambda: k_foto(_ns(dosya=input("  Fotoğraf yolu: ").strip().strip('"'), temizle=False))),
+    ("✉  Mail sahteciliği kontrolü (SPF/DMARC)", lambda: k_mail(_ns(alan=input("  Alan adı: ").strip()))),
+    ("📇 Whois + DNS", lambda: (lambda x: (k_whois(_ns(alan=x)), print(), k_dns(_ns(alan=x))))(input("  Alan adı: ").strip())),
+    ("👁  Casus bağlantı izleyici", lambda: k_baglanti(_ns(isim=True))),
+    ("📶 Çevredeki Wi-Fi ağları", lambda: k_wifi(_ns())),
+    ("🗂  Dosya nöbetçisi", lambda: k_nobet(_ns(klasor=input("  Klasör: ").strip().strip('"'),
+                                              kaydet=input("  Parmak izi al (k) / karşılaştır (Enter): ").strip().lower() == "k"))),
+    ("🚪 Web dizin tarayıcı (izinli)", lambda: k_dizin(_ns(site=input("  Site: ").strip(), izinli=False))),
+    ("🧮 Subnet hesapla", lambda: k_subnet(_ns(cidr=input("  CIDR (ör. 192.168.1.0/24): ").strip()))),
     ("🤖 AlperSec AI (hacker asistanı)", lambda: k_ai(_ns(soru=None))),
     ("📚 Akademi (dersler)", lambda: k_akademi(_ns())),
     ("🚩 CTF görevleri", lambda: k_ctf(_ns())),
@@ -354,6 +511,54 @@ def main(argv=None):
     s = alt.add_parser("ai", help="AlperSec AI asistanı")
     s.add_argument("soru", nargs="*")
     s.set_defaults(f=k_ai)
+
+    s = alt.add_parser("coz", help="CTF çözücü: kodlamaları otomatik çözer")
+    s.add_argument("metin", nargs="*")
+    s.add_argument("-t", "--tur", choices=list(kodla.KODLAMALAR), help="belirli tür")
+    s.add_argument("-k", "--kodla", action="store_true", help="çözmek yerine kodla")
+    s.add_argument("--sezar", action="store_true", help="26 Sezar kaydırmasını dene")
+    s.add_argument("--xor", action="store_true", help="tek bayt XOR kaba kuvvet")
+    s.set_defaults(f=k_coz)
+
+    s = alt.add_parser("jwt", help="JWT token çöz ve zayıflıklarını göster")
+    s.add_argument("token")
+    s.set_defaults(f=k_jwt)
+
+    s = alt.add_parser("link", help="linkin oltalama riski")
+    s.add_argument("url")
+    s.add_argument("--tiklama", action="store_true", help="adrese hiç istek atma")
+    s.set_defaults(f=k_link)
+
+    s = alt.add_parser("foto", help="fotoğraftaki EXIF/GPS bilgisi")
+    s.add_argument("dosya")
+    s.add_argument("--temizle", action="store_true")
+    s.set_defaults(f=k_foto)
+
+    for ad, fonk, yardim in (("dns", k_dns, "tüm DNS kayıtları"), ("mail", k_mail, "SPF/DMARC/DKIM sahtecilik kontrolü"),
+                             ("whois", k_whois, "alan adı kayıt bilgisi (RDAP)")):
+        s = alt.add_parser(ad, help=yardim)
+        s.add_argument("alan")
+        s.set_defaults(f=fonk)
+
+    s = alt.add_parser("baglanti", help="dışarıya kurulu bağlantılar (casus yazılım avı)")
+    s.add_argument("--isim", action="store_true", help="uzak IP'lerin isimlerini çöz")
+    s.set_defaults(f=k_baglanti)
+
+    alt.add_parser("wifi", help="çevredeki Wi-Fi ağları").set_defaults(f=k_wifi)
+
+    s = alt.add_parser("subnet", help="subnet hesaplayıcı")
+    s.add_argument("cidr")
+    s.set_defaults(f=k_subnet)
+
+    s = alt.add_parser("nobet", help="klasör bütünlük nöbetçisi")
+    s.add_argument("klasor")
+    s.add_argument("--kaydet", action="store_true", help="parmak izi al")
+    s.set_defaults(f=k_nobet)
+
+    s = alt.add_parser("dizin", help="web dizin keşfi (aktif, izin ister)")
+    s.add_argument("site")
+    s.add_argument("--izinli", action="store_true")
+    s.set_defaults(f=k_dizin)
 
     alt.add_parser("akademi", help="dersler").set_defaults(f=k_akademi)
     alt.add_parser("ctf", help="CTF görevleri").set_defaults(f=k_ctf)

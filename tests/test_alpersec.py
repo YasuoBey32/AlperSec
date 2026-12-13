@@ -75,3 +75,56 @@ class TestAI(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from alpersec import exif, kodla, link, nobet  # noqa: E402
+
+
+class TestYeniAraclar(unittest.TestCase):
+    def test_otomatik_coz(self):
+        import base64
+        katman = base64.b64encode(b"416c7065725365637b6865785f306b75796162316c31793072756d7d").decode()
+        self.assertEqual(kodla.otomatik(katman)[0][1], "AlperSec{hex_0kuyab1l1y0rum}")
+
+    def test_xor_sezar(self):
+        self.assertEqual(kodla.xor_kaba("6b465a4f58794f4951521a58755e194175481e535e57")[0][1], "AlperSec{x0r_t3k_b4yt}")
+        self.assertEqual(kodla.sezar_kaba("NycreFrp{grfg}")[0][1], "AlperSec{test}")
+
+    def test_jwt(self):
+        r = kodla.jwt_coz("eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJhIjogMX0.")
+        self.assertEqual(r["yuk"], {"a": 1})
+        self.assertTrue(r["uyarilar"][0].startswith("KRİTİK"))
+
+    def test_link(self):
+        kotu = link.analiz("http://paypa1-hesap-dogrula.xyz/login", takip=False)
+        iyi = link.analiz("https://www.paypal.com", takip=False)
+        self.assertEqual(kotu["karar"], "TEHLİKELİ")
+        self.assertEqual(iyi["risk"], 0)
+
+    def test_nobet(self):
+        import tempfile, os
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "a.txt"), "w").write("1")
+        nobet.KLASOR = __import__("pathlib").Path(tempfile.mkdtemp())
+        nobet.parmak_izi_al(d)
+        open(os.path.join(d, "a.txt"), "w").write("2")
+        open(os.path.join(d, "b.txt"), "w").write("x")
+        r = nobet.karsilastir(d)
+        self.assertEqual((r["degisen"], r["eklenen"]), (["a.txt"], ["b.txt"]))
+
+    def test_exif(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow yok")
+        import tempfile, os
+        yol = os.path.join(tempfile.mkdtemp(), "f.jpg")
+        img = Image.new("RGB", (8, 8))
+        ex = Image.Exif()
+        ex[0x010F] = "Samsung"
+        ex[0x8825] = {1: "N", 2: (38.0, 45.0, 36.0), 3: "E", 4: (30.0, 32.0, 24.0)}
+        img.save(yol, exif=ex)
+        r = exif.oku(yol)
+        self.assertEqual(r["Marka"], "Samsung")
+        self.assertEqual(r["GPS"], (38.76, 30.54))
+        self.assertEqual(exif.oku(exif.temizle(yol)), {})

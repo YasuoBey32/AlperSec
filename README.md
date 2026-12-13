@@ -11,7 +11,7 @@
 
 **Kali · Termux · Linux · Windows — yapay zekalı, hepsi bir arada siber güvenlik aracı**
 
-![Sürüm](https://img.shields.io/badge/sürüm-1.0.0-00e5a0)
+![Sürüm](https://img.shields.io/badge/sürüm-1.1.0-00e5a0)
 ![Python](https://img.shields.io/badge/python-3.9+-3776AB?logo=python&logoColor=white)
 ![Kali](https://img.shields.io/badge/Kali-Linux-557C94?logo=kalilinux&logoColor=white)
 ![Termux](https://img.shields.io/badge/Termux-Android-000000?logo=android&logoColor=3DDC84)
@@ -53,6 +53,17 @@ $ alpersec denetim
 | 🌐 | **Web güvenlik notu** | Güvenlik başlıkları, çerezler, sürüm sızıntısı, SSL sertifikası → A+…F notu |
 | 🕵 | **OSINT** | Alt alan adları (sertifika kayıtları), DNS, IP konum/operatör |
 | #️⃣ | **Hash araçları** | Hash türü tanıma (MD5, SHA, bcrypt, Linux shadow...) ve hesaplama |
+| 🧩 | **CTF çözücü** | Base64/32/85, hex, ikili, sekizli, URL, ROT13/47, mors... **katman katman otomatik** çözer. Sezar ve XOR kaba kuvvet |
+| 🎫 | **JWT çözücü** | Token içeriğini gösterir, `alg=none`, süresiz token gibi zayıflıkları yakalar |
+| 🎣 | **Olta link analizi** | Tıklamadan önce: marka taklidi (garanti-giris.xyz), punycode, IP adresli link, kısaltıcı, APK indirme → risk puanı |
+| 📸 | **Foto konum bulucu** | Fotoğraftaki telefon modeli, tarih ve **GPS konumu** + harita linki; tek tuşla temizler |
+| ✉ | **Mail sahteciliği** | SPF, DMARC, DKIM: biri senin alan adın adına sahte mail atabilir mi? |
+| 📇 | **Whois + DNS** | RDAP ile kayıt bilgisi, DNS-over-HTTPS ile tüm kayıtlar (dig gerekmez) |
+| 👁 | **Casus bağlantı izleyici** | Hangi program hangi sunucuyla konuşuyor |
+| 📶 | **Wi-Fi tarayıcı** | Çevredeki ağlar, sinyal ve şifreleme (açık/WEP uyarısı) |
+| 🗂 | **Dosya nöbetçisi** | Klasörün parmak izini alır; eklenen, silinen, değişen dosyaları yakalar (fidye yazılımı/arka kapı) |
+| 🚪 | **Dizin tarayıcı** | `.git`, `.env`, yedek, panel gibi açıkta unutulmuş dosyaları bulur (sadece izinli hedef) |
+| 🧮 | **Subnet hesaplayıcı** | Ağ, maske, yayın, host aralığı |
 | 🤖 | **AlperSec AI** | Ücretsiz Gemini ile sohbet eden asistan. Araçları **kendisi kullanır**: "ağımı tara ve riskleri anlat" |
 | 📚 | **Akademi** | 10 Türkçe ders: ağlar, recon, nmap, hash, OWASP, yetki yükseltme, Wi-Fi, oltalama |
 | 🚩 | **CTF** | 10 internetsiz görev, puan ve rütbe sistemi (Script Kiddie → Elit Hacker 💀) |
@@ -100,6 +111,17 @@ Argümansız `alpersec` yazınca **menü** açılır. Ya da direkt komut:
 | `alpersec altalan site.com` | Alt alan adları |
 | `alpersec hash <hash>` | Hash türü |
 | `alpersec ip` | Genel IP'n ve konumu |
+| `alpersec coz <metin>` | CTF kodlamalarını otomatik çöz (`--sezar`, `--xor`) |
+| `alpersec jwt <token>` | JWT çöz |
+| `alpersec link <url>` | Oltalama riski |
+| `alpersec foto resim.jpg --temizle` | EXIF/GPS oku ve temizle |
+| `alpersec mail site.com` | SPF/DMARC/DKIM |
+| `alpersec whois site.com` / `alpersec dns site.com` | Kayıt ve DNS bilgisi |
+| `alpersec baglanti --isim` | Dışarıya bağlantılar |
+| `alpersec wifi` | Çevredeki Wi-Fi'lar |
+| `alpersec nobet ~/Belgeler --kaydet` | Klasör parmak izi (sonra `--kaydet`siz kontrol) |
+| `alpersec dizin site.com --izinli` | Dizin keşfi (yetkili hedef) |
+| `alpersec subnet 10.0.0.0/22` | Subnet hesapla |
 | `alpersec ai "ağımı tara ve riskleri anlat"` | AI asistan |
 | `alpersec akademi` / `alpersec ctf` | Dersler / CTF |
 | `alpersec ayar gemini <ANAHTAR>` | AI anahtarını kaydet |
@@ -112,7 +134,8 @@ Argümansız `alpersec` yazınca **menü** açılır. Ya da direkt komut:
    - *"Ağımda kaç cihaz var, riskli olan var mı?"*
    - *"Bilgisayarımın güvenlik denetimini yap ve en kritik 3 şeyi nasıl düzelteceğimi anlat"*
    - *"Bu nmap çıktısını yorumla: ..."*
-   - *"CTF'de base64 gibi duran ama çözülmeyen bir metin var, ne olabilir?"*
+   - *"Bu metni çöz: NycreFrp{...}"*
+   - *"Bana gelen şu SMS linki güvenli mi: ..."*
 
 AI, araç çalıştırmadan önce sorar. DeepSeek de desteklenir: `alpersec ayar saglayici deepseek`.
 
