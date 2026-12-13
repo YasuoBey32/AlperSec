@@ -9,7 +9,7 @@ description = "Kali, Termux, Linux ve Windows için yapay zekalı hepsi bir arad
 readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Yusuf Alper"}]
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 dependencies = []
 keywords = ["security", "hacking", "kali", "termux", "pentest", "ctf", "ai", "gemini", "turkce"]
 

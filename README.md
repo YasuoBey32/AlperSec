@@ -12,7 +12,7 @@
 **Kali · Termux · Linux · Windows — yapay zekalı, hepsi bir arada siber güvenlik aracı**
 
 ![Sürüm](https://img.shields.io/badge/sürüm-1.0.0-00e5a0)
-![Python](https://img.shields.io/badge/python-3.8+-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.9+-3776AB?logo=python&logoColor=white)
 ![Kali](https://img.shields.io/badge/Kali-Linux-557C94?logo=kalilinux&logoColor=white)
 ![Termux](https://img.shields.io/badge/Termux-Android-000000?logo=android&logoColor=3DDC84)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows&logoColor=white)
