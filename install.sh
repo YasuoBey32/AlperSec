@@ -14,10 +14,11 @@ else
 fi
 DIZIN="$(cd "$(dirname "$0")" && pwd)"
 PY=$(command -v python3 || command -v python)
-cat > /tmp/alpersec <<EOT
+if [ -w "$(dirname "$HEDEF")" ]; then GECICI="$HEDEF"; else GECICI="$(mktemp 2>/dev/null || echo "$HOME/alpersec.$$")"; fi
+cat > "$GECICI" <<EOT
 #!/usr/bin/env bash
-cd "$DIZIN" && exec $PY -m alpersec "\$@"
+PYTHONPATH="$DIZIN\${PYTHONPATH:+:\$PYTHONPATH}" exec $PY -m alpersec "\$@"
 EOT
-chmod +x /tmp/alpersec
-if [ -w "$(dirname "$HEDEF")" ]; then mv /tmp/alpersec "$HEDEF"; else sudo mv /tmp/alpersec "$HEDEF"; fi
+chmod +x "$GECICI"
+[ "$GECICI" = "$HEDEF" ] || sudo mv "$GECICI" "$HEDEF"
 echo -e "${G}✓ Kuruldu! Başlatmak için: alpersec${N}"
